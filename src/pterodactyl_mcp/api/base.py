@@ -14,6 +14,10 @@ class PanelUnavailable(PanelError):
     """面板通信异常，变更可能已执行。"""
 
 
+class PanelTimeout(PanelUnavailable):
+    """面板连接、读取或写入超时，变更可能已执行。"""
+
+
 class Panel:
     def __init__(self, http: httpx.AsyncClient, kind: str, key: SecretStr):
         self.http = http
@@ -49,6 +53,8 @@ class Panel:
                 return bytes(data), False
             finally:
                 await response.aclose()
+        except httpx.TimeoutException:
+            raise PanelTimeout("文件读取失败") from None
         except httpx.HTTPError:
             raise PanelError("文件读取失败") from None
 
@@ -62,8 +68,13 @@ class Panel:
                 if delay in {"0", "1", "2"}:
                     await asyncio.sleep(int(delay))
                     response = await self.http.send(req, follow_redirects=False)
-        except httpx.HTTPError:
-            raise PanelUnavailable(
+        except httpx.HTTPError as exc:
+            error = (
+                PanelTimeout
+                if isinstance(exc, httpx.TimeoutException)
+                else PanelUnavailable
+            )
+            raise error(
                 "面板通信失败，操作结果未知，请查询状态后再决定是否重试"
             ) from None
         if not response.is_success:

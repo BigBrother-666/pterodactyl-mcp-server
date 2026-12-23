@@ -97,3 +97,13 @@ allowed_signals = ["start", "stop", "restart"]
 [capabilities]
 # 是否在征询前检查面板报告的权限及配额。true（默认）检查，false 跳过可选预检，仍执行面板鉴权和必要的目标、文件版本核对。
 enabled = true
+
+[observability]
+# 是否启动工具调用监控。false（默认）关闭；true 启动独立的 Prometheus 指标监听，并记录失败和部分成功。
+enabled = false
+# true 记录每轮调用；false（默认）省略成功、已提交及等待征询的日志。
+log_all_calls = false
+# 指标监听地址。直接运行时默认仅本机可达；使用 Compose 的 monitoring profile 时设为 "0.0.0.0"。
+metrics_host = "127.0.0.1"
+# TCP 端口，范围 1024 至 65535；启用时须与 MCP 的 8000 端口不同。修改后同步更新 prometheus.yml 的抓取目标。
+metrics_port = 9100

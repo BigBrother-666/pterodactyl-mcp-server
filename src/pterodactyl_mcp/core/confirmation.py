@@ -10,6 +10,12 @@ from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from pydantic import BaseModel, Field, StrictBool
 
 
+class ConfirmationError(ToolError):
+    def __init__(self, message, category):
+        super().__init__(message)
+        self.category = category
+
+
 class Approval(BaseModel):
     approved: StrictBool = Field(False, description="确认执行上述操作")
 
@@ -29,8 +35,10 @@ async def confirm(ctx, message, target=None):
             ):
                 return
     except Exception:  # noqa: BLE001 - 征询失败一律拒绝
-        raise ToolError("无法完成用户征询，未执行操作") from None
-    raise ToolError("未获得明确授权，未执行操作")
+        raise ConfirmationError(
+            "无法完成用户征询，未执行操作", "confirmation_unavailable"
+        ) from None
+    raise ConfirmationError("未获得明确授权，未执行操作", "confirmation_denied")
 
 
 class Confirmations:
@@ -66,7 +74,9 @@ class Confirmations:
         answers = ctx.input_responses
         if state is None and answers is None:
             if len(self.pending) >= 1024:
-                raise ToolError("待确认操作过多，请稍后重试")
+                raise ConfirmationError(
+                    "待确认操作过多，请稍后重试", "confirmation_unavailable"
+                )
             state = secrets.token_urlsafe(32)
             self.pending[state] = (now + 90, digest)
             schema = StrongApproval if target else Approval
@@ -84,7 +94,9 @@ class Confirmations:
         saved = self.pending.pop(state, None)
         answer = (answers or {}).get("approval")
         if not saved or not hmac.compare_digest(saved[1], digest):
-            raise ToolError("征询已失效或操作发生变化，请重新确认")
+            raise ConfirmationError(
+                "征询已失效或操作发生变化，请重新确认", "confirmation_invalid"
+            )
         if (
             not isinstance(answer, types.ElicitResult)
             or answer.action != "accept"
@@ -92,5 +104,5 @@ class Confirmations:
             or answer.content.get("approved") is not True
             or (target and answer.content.get("target") != target)
         ):
-            raise ToolError("未获得明确授权，未执行操作")
+            raise ConfirmationError("未获得明确授权，未执行操作", "confirmation_denied")
         return None

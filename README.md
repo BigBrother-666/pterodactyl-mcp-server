@@ -24,6 +24,8 @@ docker compose ps
 curl --fail http://127.0.0.1:8000/health
 ```
 
+Docker Compose 提供可选的 `monitoring` profile，可启动 Prometheus 查看工具调用量、耗时和失败率。配置和启动步骤见[工具调用监控](docs/observability.md)。
+
 ## 连接 MCP 客户端
 
 ### 准备面板 Key

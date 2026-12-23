@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Literal
 
 from dotenv import load_dotenv
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
 
 Signal = Literal["start", "stop", "restart", "kill"]
 
@@ -82,8 +82,22 @@ class Capabilities(Model):
     enabled: bool = Field(True, description="征询前检查面板返回的资源权限和功能配额")
 
 
+class Observability(Model):
+    enabled: bool = False
+    log_all_calls: bool = False
+    metrics_host: str = Field("127.0.0.1", min_length=1)
+    metrics_port: int = Field(9100, ge=1024, le=65535)
+
+    @model_validator(mode="after")
+    def check_port(self):
+        if self.enabled and self.metrics_port == 8000:
+            raise ValueError("指标端口不能与 MCP 端口 8000 相同")
+        return self
+
+
 class Settings(Model):
     capabilities: Capabilities = Capabilities()
+    observability: Observability = Observability()
     security: Security = Security()
     tools: Tools = Tools()
 
