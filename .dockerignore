@@ -1,0 +1,9 @@
+**
+!Dockerfile
+!pyproject.toml
+!uv.lock
+!README.md
+!src/
+!src/pterodactyl_mcp/
+!src/pterodactyl_mcp/**/
+!src/pterodactyl_mcp/**/*.py

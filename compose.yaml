@@ -1,0 +1,31 @@
+services:
+  mcp:
+    image: pterodactyl-mcp-server:${IMAGE_TAG:?请在根目录 .env 中设置 IMAGE_TAG}
+    pull_policy: never
+    restart: unless-stopped
+    # Compose 自动读取根目录 .env 进行变量替换，仅向容器传入服务所需的变量。
+    environment:
+      PTERODACTYL_BASE_URL: ${PTERODACTYL_BASE_URL:?请在根目录 .env 中设置面板根地址}
+      MCP_HOST: 0.0.0.0
+    ports:
+      - "${MCP_BIND_ADDRESS:-127.0.0.1}:${MCP_PORT:-8000}:8000"
+    volumes:
+      - type: bind
+        source: ${MCP_CONFIG:-./config.toml}
+        target: /app/config.toml
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=64m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
+      start_interval: 1s

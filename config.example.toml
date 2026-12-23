@@ -1,0 +1,99 @@
+# 复制为 config.toml，修改后重启服务。部署步骤见 README.md。
+# 面板 Key 由 MCP 客户端随请求发送。不要将 Key 写入此文件。
+# 启动环境变量见仓库根目录的 .env.example。
+#
+# 本例沿用内建默认策略，但关闭备份模块并移除 kill。布尔值使用小写 true / false，不加引号。
+
+# 全局安全策略也约束组合工具。
+[security]
+# 是否征询用户。true（默认）要求变更和敏感读取得到明确同意，false 允许通过其他检查的操作直接执行，含删除。
+elicitation_enabled = true
+# 是否只读。true 禁止变更及签发上传链接，false（默认）允许按策略发布变更工具。
+read_only = false
+# 是否开放敏感工具。true 允许文件正文、日志、传输链接、SSH 公钥管理等，false（默认）关闭这些工具。
+allow_sensitive_reads = false
+
+# 模块筛选与安全策略、工具名单、依赖限制同时生效。各模块的工具名见 docs/tools.md。
+[tools]
+# 未列出的模块是否启用。true（默认）启用，false 禁用。本例显式列出所有模块，修改此值前请删除要继承的开关。
+default_enabled = true
+
+# Client API 模块使用 Client Key。
+[tools.client]
+# 服务器列表、详情和活动记录。true 启用，false 禁用。
+servers = true
+# 运行状态及 CPU、内存、磁盘等实时用量。true 启用，false 禁用。
+resources = true
+# 服务器电源操作。true 启用允许的动作，false 禁用全部动作及依赖它们的维护流程。
+power = true
+# 发送游戏控制台命令。true 启用，false 禁用。读取日志由 websocket 控制。
+console = true
+# 通过 Wings WebSocket 读取控制台日志。true 启用，false 禁用。还需开放敏感读取。
+websocket = true
+# 目录、文件读写、压缩、权限、远程拉取及传输链接。true 启用，false 禁用。
+files = true
+# 定时计划及任务管理。true 启用，false 禁用。关闭后面板上已启用的计划仍会运行。
+schedules = true
+# 备份查询、创建、锁定、下载、恢复及删除。true 启用，false 禁用，同时关闭 backup_and_restart。
+backups = false
+# 服务器数据库查询、创建、密码轮换及删除。true 启用，false 禁用。
+databases = true
+# 网络端口分配、备注与主分配管理。true 启用，false 禁用。
+allocations = true
+# 服务器改名、镜像切换与重装。true 启用，false 禁用。
+settings = true
+# 启动变量查询和修改。true 启用，false 禁用。
+startup = true
+# 子用户查询、邀请、授权和移除。true 启用，false 禁用。
+subusers = true
+# 当前账户信息、活动记录及面板权限目录。true 启用，false 禁用。
+account = true
+# SSH 公钥查询、添加和移除。true 启用，false 禁用。还需开放敏感读取。
+ssh_keys = true
+# 账户 API Key 清单与撤销。true 启用，false 禁用。撤销依赖敏感的清单查询。
+api_keys = true
+
+# Application API 模块使用 Application Key。
+[tools.application]
+# 服务器查询、创建、配置、暂停、重装及删除。true 启用，false 禁用。
+servers = true
+# 节点 IP 和端口分配的查询、创建及删除。true 启用，false 禁用。
+allocations = true
+# 管理端服务器数据库查询、创建、密码轮换及删除。true 启用，false 禁用。
+databases = true
+# 用户查询、创建、更新及删除。true 启用，false 禁用。仅关闭敏感读取仍允许用户变更。
+users = true
+# 地区查询、创建、更新及删除。true 启用，false 禁用。
+locations = true
+# 节点管理、可部署节点筛选和 Wings 配置摘要。true 启用，false 禁用。
+nodes = true
+# Nest 分类和 Egg 模板查询。true 启用，false 禁用。
+nests = true
+
+# 组合工具要求所依赖的底层工具也可用。
+[tools.composite]
+# 搜索、状态、概览、诊断、能力查询及双 Key 标识映射。true 启用，false 禁用。
+overview = true
+# 脱敏配置汇总及两台服务器配置对比。true 启用，false 禁用。
+configuration = true
+# 备份后重启、更新配置后重启、重启并等待运行。true 启用，false 禁用。均需允许 restart。
+maintenance = true
+# 批量电源操作，每批 1 至 20 台服务器。true 启用，false 禁用。
+batch = true
+
+# 名单匹配区分大小写的完整工具名，支持 *、? 和字符集 [abc]。每个模式必须命中至少一个候选工具。
+[tools.filter]
+# 允许名单。取工具名或模式的字符串数组，例如 ["client_*"]。[] 不额外限制，非空时只保留匹配项。
+allow = []
+# 拒绝名单。取工具名或模式的字符串数组，例如 ["client_pull_file", "application_force_delete_server"]。[] 不拒绝任何项，拒绝优先。
+deny = []
+
+# 电源限制也适用于批量操作、组合维护和计划任务检查。
+[tools.options.client_server_power]
+# 允许动作的非空字符串数组。可选 "start" 启动、"stop" 停机、"restart" 重启、"kill" 强制终止。内建默认允许全部四项。
+allowed_signals = ["start", "stop", "restart"]
+
+# 可选的面板能力预检。
+[capabilities]
+# 是否在征询前检查面板报告的权限及配额。true（默认）检查，false 跳过可选预检，仍执行面板鉴权和必要的目标、文件版本核对。
+enabled = true
