@@ -10,7 +10,7 @@ tmp=$(mktemp -d)
 export COMPOSE_PROJECT_NAME="ptero-smoke-$$" MCP_CONFIG="$tmp/config.toml"
 export MCP_PORT=0 MCP_BIND_ADDRESS=127.0.0.1 PTERODACTYL_BASE_URL=http://panel:8081
 export IMAGE_TAG
-compose=(docker compose --env-file /dev/null -f compose.yaml -f "$tmp/mock.yaml")
+compose=(docker compose --env-file /dev/null -f docker-compose.yaml -f "$tmp/mock.yaml")
 cleanup() {
     "${compose[@]}" down --timeout 5
     rm -rf -- "$tmp"

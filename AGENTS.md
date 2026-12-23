@@ -4,7 +4,7 @@
 
 ## 开发约定
 
-- 生产环境使用 Docker Compose 部署。维护根目录 Dockerfile、镜像构建脚本 `scripts/build-image.sh` 和启动文件 `compose.yaml`，保持镜像标签与[部署说明](README.md#docker-compose-部署)一致。
+- 生产环境使用 Docker Compose 部署。维护根目录 Dockerfile、镜像构建脚本 `scripts/build-image.sh` 和启动文件 `docker-compose.yaml`，保持镜像标签与[部署说明](README.md#docker-compose-部署)一致。
 
 - 使用 Python 3.12+、uv、FastMCP、Pydantic v2 和异步 HTTPX。修改依赖时同步 uv.lock。新增依赖说明用途。
 - 工具显式使用 `@mcp.tool()`，声明 `@tool_policy(...)`。需要征询的工具另加自定义 `@require_confirmation(...)`。保留原函数签名、注解和文档。
