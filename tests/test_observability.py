@@ -39,10 +39,14 @@ async def test_tool_monitoring(serve_mcp, unused_tcp_port_factory, caplog):
             },
         )
 
+    schemas = []
+
     async def elicit(message, response_type, params, context):
+        schemas.append(params.requested_schema)
         return ElicitResult(action="accept", content={"approved": True})
 
     async def decline(message, response_type, params, context):
+        schemas.append(params.requested_schema)
         return ElicitResult(action="decline")
 
     settings = Settings(
@@ -138,6 +142,16 @@ async def test_tool_monitoring(serve_mcp, unused_tcp_port_factory, caplog):
             for record in caplog.records
             if record.name == "pterodactyl_mcp.core.observability"
         ]
+        assert len(schemas) == 3
+        for schema in schemas:
+            assert "title" not in schema
+            assert "approved" in schema["required"]
+            assert "default" not in schema["properties"]["approved"]
+        denied = next(e for e in events if e["outcome"] == "confirmation_denied")
+        assert denied["confirmation_action"] == "decline"
+        assert denied["approved_present"] is False
+        assert denied["approved"] is None
+        assert any(e.get("approved") is True for e in events)
         assert len(events) == 10
         assert len({event["call_id"] for event in events}) == 10
         assert secret not in json.dumps(events)

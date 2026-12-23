@@ -42,6 +42,7 @@ BUCKETS = (
 class Call:
     stage: str = "dispatch"
     error: str | None = None
+    confirmation: dict[str, str | bool | None] | None = None
     execution_started: float | None = None
     execution_seconds: float | None = None
 
@@ -180,6 +181,7 @@ class ToolMonitoring(Middleware):
                         else None
                     ),
                     "error_category": call.error,
+                    **(call.confirmation or {}),
                 }
             ),
         )

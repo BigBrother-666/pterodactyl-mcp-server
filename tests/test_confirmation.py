@@ -5,7 +5,8 @@ from fastmcp.exceptions import ToolError
 from mcp import types
 from pydantic import SecretStr
 
-from pterodactyl_mcp.core.confirmation import Confirmations
+from pterodactyl_mcp.core.confirmation import Confirmations, check_approval
+from pterodactyl_mcp.core.observability import Call, current_call
 
 
 @pytest.mark.parametrize(
@@ -100,20 +101,21 @@ async def test_confirmation_write_guard(explicit, case, monkeypatch):
     from pterodactyl_mcp.registry import Registry
     from pterodactyl_mcp.registry.modules import register
 
-    async def elicit(*args):
+    async def elicit(**kwargs):
         if case == "timeout":
             raise TimeoutError
         if case == "unsupported":
             raise NotImplementedError
         if case == "exception":
             raise RuntimeError
-        return SimpleNamespace(
+        return types.ElicitResult(
             action="accept" if case == "invalid" else case,
-            data=SimpleNamespace(approved="true" if case == "invalid" else True),
+            content={"approved": "true" if case == "invalid" else True},
         )
 
     ctx = SimpleNamespace(
-        elicit=elicit,
+        session=SimpleNamespace(elicit_form=elicit),
+        request_id=1,
         input_responses=None,
         request_context=SimpleNamespace(protocol_version="2025-11-25"),
     )
@@ -147,3 +149,29 @@ async def test_confirmation_write_guard(explicit, case, monkeypatch):
             with pytest.raises(ToolError):
                 await published[0](ctx, server_id=5)
             assert calls == []
+
+
+@pytest.mark.parametrize(
+    ("content", "approved"),
+    [
+        ({}, None),
+        ({"approved": "private-value"}, None),
+        ({"approved": False}, False),
+        ({"approved": True, "target": "wrong"}, True),
+    ],
+)
+def test_denied_approval_metadata(content, approved):
+    call = Call()
+    token = current_call.set(call)
+    try:
+        with pytest.raises(ToolError, match="未获得明确授权"):
+            check_approval(
+                types.ElicitResult(action="accept", content=content), "expected"
+            )
+    finally:
+        current_call.reset(token)
+    assert call.confirmation == {
+        "confirmation_action": "accept",
+        "approved_present": "approved" in content,
+        "approved": approved,
+    }
