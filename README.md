@@ -19,7 +19,8 @@ cp config.example.toml config.toml
 ./scripts/build-image.sh
 docker compose config --quiet
 docker compose run --rm --no-deps mcp config validate --config /app/config.toml
-docker compose up -d --wait
+docker compose up -d --wait   # 只启动 mcp
+docker compose --profile "*" up -d   # 启动所有服务，包含监控等附属功能
 docker compose ps
 curl --fail http://127.0.0.1:8000/health
 ```
