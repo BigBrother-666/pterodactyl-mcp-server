@@ -1,0 +1,108 @@
+name: Build and deploy
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.7"
+          python-version: "3.12"
+      - run: uv run --locked pytest -m 'not live'
+      - run: uv run --locked ruff check .
+
+  publish:
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.image.outputs.name }}@${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: image
+        shell: bash
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        id: build
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.image.outputs.name }}:${{ github.sha }}
+          build-args: IMAGE_TAG=${{ github.sha }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: publish
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy over SSH
+        shell: bash
+        env:
+          DEPLOY_DIR: ${{ secrets.DEPLOY_DIR }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          DEPLOY_IMAGE: ${{ needs.publish.outputs.image }}
+        run: |
+          # 避免重新运行旧提交的工作流时覆盖较新的版本。
+          tip=$(git ls-remote --exit-code origin "$GITHUB_REF")
+          if [[ ${tip%%$'\t'*} != "$GITHUB_SHA" ]]; then
+            echo "默认分支已更新，跳过此提交的部署"
+            exit 0
+          fi
+          : "${DEPLOY_DIR:?缺少 DEPLOY_DIR}" "${SSH_HOST:?缺少 SSH_HOST}" "${SSH_KEY:?缺少 SSH_KEY}"
+          : "${SSH_PORT:?缺少 SSH_PORT}" "${SSH_USER:?缺少 SSH_USER}" "${SSH_KNOWN_HOSTS:?缺少 SSH_KNOWN_HOSTS}"
+          : "${DEPLOY_IMAGE:?缺少部署镜像}"
+          [[ $DEPLOY_DIR == /* ]] || { echo "DEPLOY_DIR 必须是绝对路径" >&2; exit 1; }
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -rf -- "$ssh_dir"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+
+          # SSH 会将命令交给远端登录 Shell。单引号转义保留目录名中的空格等字符。
+          quote() {
+            local value=${1//\'/\'\\\'\'}
+            printf "'%s'" "$value"
+          }
+          [[ $DEPLOY_IMAGE =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$ ]] ||
+            { echo "部署镜像必须是 GHCR 的 sha256 摘要引用" >&2; exit 1; }
+          # 生产 Compose 直接引用服务器上的监控配置，只替换镜像占位符。
+          sed "s|__DEPLOY_IMAGE__|$DEPLOY_IMAGE|" docker-compose.prod.yaml > "$ssh_dir/compose.yaml"
+          ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+              -o "UserKnownHostsFile=$ssh_dir/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+              -o ConnectTimeout=15 -i "$ssh_dir/key" -p "$SSH_PORT" -l "$SSH_USER" -- "$SSH_HOST" \
+              "bash -c $(quote "$(<scripts/deploy.sh)") bash $(quote "$DEPLOY_DIR")" < "$ssh_dir/compose.yaml"

@@ -1,0 +1,151 @@
+services:
+  mcp:
+    image: __DEPLOY_IMAGE__
+    pull_policy: never
+    restart: unless-stopped
+    # Compose 自动读取根目录 .env 进行变量替换，仅向容器传入服务所需的变量。
+    environment:
+      PTERODACTYL_BASE_URL: ${PTERODACTYL_BASE_URL:?请在根目录 .env 中设置面板根地址}
+      MCP_HOST: 0.0.0.0
+    ports:
+      - "${MCP_BIND_ADDRESS:-127.0.0.1}:${MCP_PORT:-8000}:8000"
+    volumes:
+      - type: bind
+        source: ${MCP_CONFIG:-./config.toml}
+        target: /app/config.toml
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=64m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
+      start_interval: 1s
+    networks:
+      - default
+      - edge
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    restart: unless-stopped
+    depends_on:
+      mcp:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - type: bind
+        source: ./prometheus.yml
+        target: /etc/prometheus/prometheus.yml
+        read_only: true
+        bind:
+          create_host_path: false
+      - prometheus_data:/prometheus
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
+      start_interval: 1s
+
+  grafana:
+    image: grafana/grafana:12.4.3
+    restart: unless-stopped
+    depends_on:
+      prometheus:
+        condition: service_healthy
+      loki:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    environment:
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/mcp-tools.json
+    volumes:
+      - type: bind
+        source: ./monitoring/grafana/provisioning
+        target: /etc/grafana/provisioning
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./monitoring/grafana/dashboards
+        target: /etc/grafana/dashboards
+        read_only: true
+        bind:
+          create_host_path: false
+      - grafana_data:/var/lib/grafana
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      # 首次启动需要迁移 Grafana 的 SQLite 数据库。
+      start_period: 90s
+
+  loki:
+    image: grafana/loki:3.6.11
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/mcp.yaml"]
+    volumes:
+      - type: bind
+        source: ./monitoring/loki.yaml
+        target: /etc/loki/mcp.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+      - loki_data:/loki
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  alloy:
+    image: grafana/alloy:v1.14.1
+    restart: unless-stopped
+    depends_on:
+      loki:
+        condition: service_started
+    environment:
+      MCP_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME}
+    command: ["run", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+    # 镜像的数据目录归 alloy 组所有。补充组让默认用户在移除 capabilities 后仍可写入。
+    group_add: ["473"]
+    volumes:
+      - type: bind
+        source: ./monitoring/config.alloy
+        target: /etc/alloy/config.alloy
+        read_only: true
+        bind:
+          create_host_path: false
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy_data:/var/lib/alloy/data
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  prometheus_data:
+  grafana_data:
+  loki_data:
+  alloy_data:
+
+networks:
+  edge:
+    external: true
+
