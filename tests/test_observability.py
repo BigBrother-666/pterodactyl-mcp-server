@@ -54,6 +54,7 @@ async def test_tool_monitoring(serve_mcp, unused_tcp_port_factory, caplog):
             "enabled": True,
             "metrics_port": metrics_port,
             "log_all_calls": True,
+            "log_call_details": True,
         },
         capabilities={"enabled": False},
         tools={"client": {"backups": False}},
@@ -148,6 +149,17 @@ async def test_tool_monitoring(serve_mcp, unused_tcp_port_factory, caplog):
             assert "approved" in schema["required"]
             assert "default" not in schema["properties"]["approved"]
         denied = next(e for e in events if e["outcome"] == "confirmation_denied")
+        assert denied["tool_module"] == "client.power"
+        assert denied["tool_api"] == "client"
+        assert denied["tool_risk"] == "disruptive"
+        assert denied["arguments"] == power
+        assert "result" not in denied
+        partial = next(e for e in events if e["outcome"] == "partial_success")
+        assert partial["arguments"] == {"action_count": 2}
+        assert partial["result"] == {"status": "partial_success", "step_count": 2}
+        for event in events:
+            if event["outcome"] in {"missing_key", "unavailable", "invalid_arguments"}:
+                assert "arguments" not in event and "result" not in event
         assert denied["confirmation_action"] == "decline"
         assert denied["approved_present"] is False
         assert denied["approved"] is None
@@ -162,6 +174,46 @@ async def test_tool_monitoring(serve_mcp, unused_tcp_port_factory, caplog):
     async with httpx.AsyncClient(trust_env=False) as http:
         with pytest.raises(httpx.ConnectError):
             await http.get(metrics_url)
+
+
+@pytest.mark.parametrize("details", [False, True])
+async def test_file_call_details(details, caplog, monkeypatch):
+    primary, secondary = "client-test-key", "application-test-key"
+    monkeypatch.setattr(
+        binding,
+        "key_for",
+        lambda kind: SecretStr(primary if kind == "client" else secondary),
+    )
+    caplog.set_level("INFO", logger="pterodactyl_mcp.core.observability")
+    panel = httpx.MockTransport(
+        lambda _: httpx.Response(
+            200, json={"data": [{"attributes": {"name": "private-filename"}}]}
+        )
+    )
+    settings = Settings(
+        observability={
+            "enabled": True,
+            "log_all_calls": True,
+            "log_call_details": details,
+        },
+    )
+    mcp = create_server("https://panel.test", settings, panel)
+
+    await mcp.call_tool(
+        "client_list_files", {"server_identifier": "00000001", "root": f"/{secondary}"}
+    )
+    event = json.loads(caplog.records[-1].getMessage())
+    if details:
+        assert event["arguments"] == {
+            "server_identifier": "00000001",
+            "root": "[已脱敏]",
+        }
+        assert event["result"] == {"status": "success", "entry_count": 1}
+    else:
+        assert "arguments" not in event and "result" not in event
+    assert all(
+        value not in caplog.text for value in (primary, secondary, "private-filename")
+    )
 
 
 def test_monitoring_disabled():

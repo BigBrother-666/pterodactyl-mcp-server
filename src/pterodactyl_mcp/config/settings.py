@@ -85,6 +85,9 @@ class Capabilities(Model):
 class Observability(Model):
     enabled: bool = False
     log_all_calls: bool = False
+    log_call_details: bool = Field(
+        False, description="记录已授权工具的白名单参数和返回摘要"
+    )
     metrics_host: str = Field("127.0.0.1", min_length=1)
     metrics_port: int = Field(9100, ge=1024, le=65535)
 

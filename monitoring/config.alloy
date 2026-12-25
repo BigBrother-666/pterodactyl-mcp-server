@@ -1,0 +1,32 @@
+// 使用 Compose 标签限定监听范围，保留项目内 MCP 容器的采集进度。
+discovery.docker "mcp" {
+	host = "unix:///var/run/docker.sock"
+
+	filter {
+		name   = "label"
+		values = ["com.docker.compose.project=" + sys.env("MCP_COMPOSE_PROJECT"), "com.docker.compose.service=mcp"]
+	}
+}
+
+loki.source.docker "mcp" {
+	host       = "unix:///var/run/docker.sock"
+	targets    = discovery.docker.mcp.targets
+	labels     = {job = "pterodactyl-mcp"}
+	forward_to = [loki.process.mcp.receiver]
+}
+
+loki.process "mcp" {
+	// MCP 监控 logger 输出单行 JSON。调用 ID 和详情保留在行内。
+	stage.match {
+		selector            = `{job="pterodactyl-mcp"} !~ "^[{][[:space:]]*\"event\":[[:space:]]*\"tool_call\"[[:space:]]*,"`
+		action              = "drop"
+		drop_counter_reason = "not_tool_call"
+	}
+	forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+	endpoint {
+		url = "http://loki:3100/loki/api/v1/push"
+	}
+}

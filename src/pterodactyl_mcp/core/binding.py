@@ -10,7 +10,7 @@ from ..api.base import Panel, PanelError, PanelTimeout, PanelUnavailable
 from ..models.composite import MaintenancePlan
 from .auth import key_for
 from .confirmation import ConfirmationError
-from .observability import current_call
+from .observability import current_call, summarize_arguments
 
 
 def publish_tool(mcp, fn, http, settings, confirmations):
@@ -39,6 +39,14 @@ def publish_tool(mcp, fn, http, settings, confirmations):
         bound.apply_defaults()
         params = bound.arguments
         ctx = params.pop("ctx")
+        if call is not None and settings.observability.log_call_details:
+            # 请求可能同时携带两类 Key，即使本工具只使用其中一种。
+            credentials = (key_for(kind) for kind in ("client", "application"))
+            call.arguments = summarize_arguments(
+                fn.__name__,
+                params,
+                (key.get_secret_value() for key in credentials if key),
+            )
         # 双 Key 查询注入两个请求级 Panel，二者分别绑定各自的路径前缀与凭据。
         panels = tuple(
             Panel(http, kind, key) for kind, key in zip(kinds, keys, strict=True)

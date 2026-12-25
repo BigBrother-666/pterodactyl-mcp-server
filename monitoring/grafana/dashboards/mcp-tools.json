@@ -1,0 +1,387 @@
+{
+  "uid": "mcp-tools",
+  "title": "MCP 工具监控",
+  "tags": [
+    "MCP",
+    "Pterodactyl"
+  ],
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "timezone": "browser",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "tool",
+        "label": "工具",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "mcp-prometheus"
+        },
+        "query": {
+          "query": "label_values(pterodactyl_mcp_tool_calls_total{job=\"pterodactyl-mcp\"}, tool)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 2,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "sort": 1
+      },
+      {
+        "name": "module",
+        "label": "日志模块前缀",
+        "type": "custom",
+        "query": "Client : client,Application : application,组合 : composite",
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "outcome",
+        "label": "日志结果",
+        "type": "custom",
+        "query": "success,accepted,awaiting_confirmation,confirmation_denied,missing_key,unavailable,invalid_arguments,timeout,error,partial_success,failed,unknown,cancelled",
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "call_id",
+        "label": "日志调用 ID",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Prometheus 抓取状态",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mcp-prometheus"
+      },
+      "description": "监控未启用、抓取目标不可达或目标序列不存在时显示异常。",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mcp-prometheus"
+          },
+          "refId": "A",
+          "expr": "min(up{job=\"pterodactyl-mcp\"}) or vector(0)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "采集异常",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "正常",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value"
+      }
+    },
+    {
+      "id": 2,
+      "title": "调用轮次",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mcp-prometheus"
+      },
+      "description": "按选定时间范围估算。需要确认的操作可能产生多轮调用。",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 9,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mcp-prometheus"
+          },
+          "refId": "A",
+          "expr": "sum(increase(pterodactyl_mcp_tool_calls_total{job=\"pterodactyl-mcp\",tool=~\"${tool:regex}\"}[$__range]))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "title": "业务执行次数",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mcp-prometheus"
+      },
+      "description": "仅计进入业务函数的调用。",
+      "gridPos": {
+        "x": 15,
+        "y": 0,
+        "w": 9,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mcp-prometheus"
+          },
+          "refId": "A",
+          "expr": "sum(increase(pterodactyl_mcp_tool_executions_total{job=\"pterodactyl-mcp\",tool=~\"${tool:regex}\"}[$__range]))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "title": "调用结果 / 分钟",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mcp-prometheus"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mcp-prometheus"
+          },
+          "refId": "A",
+          "expr": "60 * sum by (outcome) (rate(pterodactyl_mcp_tool_calls_total{job=\"pterodactyl-mcp\",tool=~\"${tool:regex}\"}[$__rate_interval]))",
+          "legendFormat": "{{outcome}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "title": "业务执行 / 分钟",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mcp-prometheus"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mcp-prometheus"
+          },
+          "refId": "A",
+          "expr": "60 * sum by (tool) (rate(pterodactyl_mcp_tool_executions_total{job=\"pterodactyl-mcp\",tool=~\"${tool:regex}\"}[$__rate_interval]))",
+          "legendFormat": "{{tool}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 6,
+      "title": "业务执行耗时",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mcp-prometheus"
+      },
+      "description": "按筛选后的全部工具聚合。样本少时可结合业务执行次数阅读。",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mcp-prometheus"
+          },
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(pterodactyl_mcp_tool_execution_duration_seconds_bucket{job=\"pterodactyl-mcp\",tool=~\"${tool:regex}\"}[$__rate_interval])))",
+          "legendFormat": "P50",
+          "instant": false,
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mcp-prometheus"
+          },
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(pterodactyl_mcp_tool_execution_duration_seconds_bucket{job=\"pterodactyl-mcp\",tool=~\"${tool:regex}\"}[$__rate_interval])))",
+          "legendFormat": "P95",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "title": "失败、超时、部分成功 / 分钟",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mcp-prometheus"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mcp-prometheus"
+          },
+          "refId": "A",
+          "expr": "60 * sum by (tool, outcome) (rate(pterodactyl_mcp_tool_calls_total{job=\"pterodactyl-mcp\",tool=~\"${tool:regex}\",outcome=~\"error|failed|timeout|partial_success\"}[$__rate_interval]))",
+          "legendFormat": "{{tool}} · {{outcome}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 8,
+      "title": "最近工具调用",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "mcp-loki"
+      },
+      "description": "最多显示 200 条。展开一行可查看调用 ID、工具类型、耗时和确认状态。启用调用详情后，白名单工具还会显示参数和返回摘要。",
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 24,
+        "h": 14
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "mcp-loki"
+          },
+          "refId": "A",
+          "expr": "{job=\"pterodactyl-mcp\"} |= ${call_id:doublequote} | json tool=\"tool\", tool_module=\"tool_module\", outcome=\"outcome\" | tool=~\"${tool:regex}\" | tool_module=~\"(${module:regex})([.].*)?\" | outcome=~\"${outcome:regex}\"",
+          "queryType": "range",
+          "maxLines": 200
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "sortOrder": "Descending",
+        "dedupStrategy": "none"
+      }
+    }
+  ]
+}

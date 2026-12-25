@@ -59,5 +59,69 @@ services:
       start_period: 15s
       start_interval: 1s
 
+  grafana:
+    image: grafana/grafana:12.4.3
+    profiles: [monitoring]
+    restart: unless-stopped
+    depends_on:
+      prometheus:
+        condition: service_healthy
+      loki:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    environment:
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/mcp-tools.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      # 首次启动需要迁移 Grafana 的 SQLite 数据库。
+      start_period: 90s
+
+  loki:
+    image: grafana/loki:3.6.11
+    profiles: [monitoring]
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/mcp.yaml"]
+    volumes:
+      - ./monitoring/loki.yaml:/etc/loki/mcp.yaml:ro
+      - loki_data:/loki
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  alloy:
+    image: grafana/alloy:v1.14.1
+    profiles: [monitoring]
+    restart: unless-stopped
+    depends_on:
+      loki:
+        condition: service_started
+    environment:
+      MCP_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME}
+    command: ["run", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+    # 镜像的数据目录归 alloy 组所有。补充组让默认用户在移除 capabilities 后仍可写入。
+    group_add: ["473"]
+    volumes:
+      - ./monitoring/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy_data:/var/lib/alloy/data
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
 volumes:
   prometheus_data:
+  grafana_data:
+  loki_data:
+  alloy_data:

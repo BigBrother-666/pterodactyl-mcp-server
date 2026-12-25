@@ -103,6 +103,8 @@ enabled = true
 enabled = false
 # true 记录每轮调用；false（默认）省略成功、已提交及等待征询的日志。
 log_all_calls = false
+# true 记录已获授权且通过参数校验的调用详情，字段由工具白名单限定。默认关闭。
+log_call_details = false
 # 指标监听地址。直接运行时默认仅本机可达；使用 Compose 的 monitoring profile 时设为 "0.0.0.0"。
 metrics_host = "127.0.0.1"
 # TCP 端口，范围 1024 至 65535；启用时须与 MCP 的 8000 端口不同。修改后同步更新 prometheus.yml 的抓取目标。

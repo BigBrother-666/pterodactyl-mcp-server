@@ -24,12 +24,7 @@ def create_server(url, settings=None, transport=None):
     if settings.observability.enabled:
         monitoring = ToolMonitoring(
             settings.observability,
-            enabled_tools,
-            {
-                name
-                for name in enabled_tools
-                if registry.functions[name].policy.module.startswith("composite.")
-            },
+            {name: registry.functions[name].policy for name in enabled_tools},
         )
     http = httpx.AsyncClient(
         base_url=url, transport=transport, trust_env=False, timeout=15
